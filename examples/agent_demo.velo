@@ -119,6 +119,12 @@ var st = new_state()
 var app = app_new(W, H)
 app_enter(app)
 while is_running(app):
+    var nw = screen_width()
+    var nh = screen_height()
+    if nw != W or nh != H:
+        W = nw
+        H = nh
+        clear_screen()
     st.tick = st.tick + 1
     if st.progress < 100:
         st.progress = st.progress + 1
