@@ -10,6 +10,7 @@ extern "kernel32":
     dfn SetConsoleMode(h: Ptr, mode: Int) -> Int
     dfn ReadFile(h: Ptr, buf: Ptr, n: Int, got: Ptr, ov: Ptr) -> Int
     dfn WaitForSingleObject(h: Ptr, ms: Int) -> Int
+    dfn GetConsoleScreenBufferInfo(h: Ptr, info: Ptr) -> Int
 
 const STD_INPUT_HANDLE = 4294967290
 
@@ -194,6 +195,54 @@ dfn read_key(app: App, timeout_ms: Int) -> Str:
     if b >= 32 and b <= 126:
         return str_from_bytes([b])
     return ""
+dfn _u16le(p: Ptr, off: Int) -> Int:
+    var lo = 0
+    var hi = 0
+    [unlock-memory-partial]:
+        lo = @load_u8(@pfrombits(@pbits(p) + off))
+        hi = @load_u8(@pfrombits(@pbits(p) + off + 1))
+    return lo + hi * 256
+
+dfn _console_info() -> Ptr:
+    var h = _null()
+    [unlock-memory-partial]:
+        h = GetStdHandle(0 - 11)
+    if _bits(h) == 0 or _bits(h) == 0 - 1:
+        return _null()
+    return h
+
+dfn screen_width() -> Int:
+    let h = _console_info()
+    if _bits(h) == 0:
+        return 100
+    var info = @alloc(32)
+    var ok = 0
+    [unlock-memory-partial]:
+        ok = GetConsoleScreenBufferInfo(h, info)
+    var w = 100
+    if ok != 0:
+        w = _u16le(info, 14) - _u16le(info, 10) + 1
+    @free(info)
+    if w < 20:
+        return 100
+    return w
+
+dfn screen_height() -> Int:
+    let h = _console_info()
+    if _bits(h) == 0:
+        return 30
+    var info = @alloc(32)
+    var ok = 0
+    [unlock-memory-partial]:
+        ok = GetConsoleScreenBufferInfo(h, info)
+    var hh = 30
+    if ok != 0:
+        hh = _u16le(info, 16) - _u16le(info, 12) + 1
+    @free(info)
+    if hh < 8:
+        return 30
+    return hh
+
 struct Frame:
     buf: Str
     width: Int
@@ -207,7 +256,7 @@ dfn frame_at(f: Frame, row: Int, col: Int, text: Str) -> Unit:
         row = 1
     if col < 1:
         col = 1
-    f.buf = f.buf + "\x1b[" + str(row) + ";" + str(col) + "H" + term.render_markup(text)
+    f.buf = f.buf + "\x1b[" + str(row) + ";" + str(col) + "H" + term.render_markup(text) + "\x1b[K"
     return
 
 dfn frame_flush(f: Frame) -> Unit:

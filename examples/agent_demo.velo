@@ -1,12 +1,6 @@
 import "../src/tui.velo"
 import "pkg:terminal" as term
 
-const W = 96
-const H = 30
-const X0 = 2
-const M0 = 37
-const MAINW = 57
-
 struct AgentState:
     tasks: [Str]
     done: [Bool]
@@ -14,7 +8,6 @@ struct AgentState:
     input: Str
     messages: [Str]
     tick: Int
-    running: Bool
 
 dfn new_state() -> AgentState:
     var ts: [Str] = ["Inspect repository", "Plan the change", "Implement fix", "Run tests", "Build release"]
@@ -27,27 +20,36 @@ dfn new_state() -> AgentState:
         "## Agent online\n\nType a request below and press **Enter**.\n",
         "### Plan\n- inspect `selfhost`\n- apply patch\n- verify tests\n"
     ]
-    return AgentState(ts, dn, 0, "", msgs, 0, true)
+    return AgentState(ts, dn, 0, "", msgs, 0)
 
-dfn line_fill(c: Int) -> Str:
-    return term.term_repeat("─", c)
-
-dfn draw_frame(app: App, st: AgentState) -> Unit:
+dfn draw_frame(app: App, st: AgentState, W: Int, H: Int) -> Unit:
     var f = frame_new(W, H)
-    frame_at(f, 1, 2, "[bold magenta]Velocodex AI Agent[/]  [dim]interactive harness demo[/]")
-    frame_at(f, 2, 2, line_fill(W - 4))
-    frame_at(f, 4, X0, "[bold cyan]Tasks[/]")
+    var x0 = 2
+    var leftw = W / 3
+    if leftw < 26:
+        leftw = 26
+    var m0 = x0 + leftw + 2
+    var mainw = W - m0 - 1
+    if mainw < 20:
+        mainw = 20
+    var input_top = H - 5
+    var rule_row = input_top - 2
+    if rule_row < 12:
+        rule_row = 12
+    frame_at(f, 1, x0, "[bold magenta]Velocodex AI Agent[/]  [dim]interactive harness demo[/]")
+    frame_at(f, 2, x0, term.term_repeat("─", W - 4))
+    frame_at(f, 4, x0, "[bold cyan]Tasks[/]")
     var ti = 0
     while ti < len(st.tasks):
         var mark = "[ ]"
-        if st.done[ti]:
+        if st.progress >= 100 or ti * 20 <= st.progress and st.progress > 0:
             mark = "[bold green][x][/]"
-        var rr = 5 + ti
-        if ti * 5 <= st.progress and st.progress > 0:
-            mark = "[bold green][x][/]"
-        frame_at(f, rr, X0, mark + " " + st.tasks[ti])
+        frame_at(f, 5 + ti, x0, mark + " " + st.tasks[ti])
         ti = ti + 1
-    var barw = 26
+    var prow = 5 + len(st.tasks) + 1
+    var barw = leftw - 10
+    if barw < 8:
+        barw = 8
     var filled = int(float(st.progress) / 100.0 * float(barw))
     var bar = ""
     var bi = 0
@@ -57,51 +59,62 @@ dfn draw_frame(app: App, st: AgentState) -> Unit:
         else:
             bar = bar + "░"
         bi = bi + 1
-    frame_at(f, 12, X0, "[bold]Progress[/] " + str(st.progress) + "%")
-    frame_at(f, 13, X0, "[" + bar + "]")
-    frame_at(f, 15, X0, "[dim]Status[/]")
-    frame_at(f, 16, X0, term.status_line("working", st.tick))
+    frame_at(f, prow, x0, "[bold]Progress[/] " + str(st.progress) + "%")
+    frame_at(f, prow + 1, x0, "[" + bar + "]")
+    var spins: [Str] = ["|", "/", "-", "\\"]
+    var spin = spins[st.tick % 4]
+    frame_at(f, prow + 3, x0, "[dim]Status[/]  [" + spin + "] working")
 
-    frame_at(f, 4, M0, "[bold cyan]Chat[/]")
+    frame_at(f, 4, m0, "[bold cyan]Chat[/]")
     var all = ""
     var mi = 0
     while mi < len(st.messages):
         all = all + st.messages[mi] + "\n"
         mi = mi + 1
     var md = term.render_markdown(all)
-    var lines = term.term_split_lines(md)
+    var raw_lines = term.term_split_lines(md)
+    var lines: [Str] = make_array(0, "")
+    var li = 0
+    while li < len(raw_lines):
+        var line = raw_lines[li]
+        if term.term_cp_count(term.strip_markup(line)) > mainw:
+            var wrapped = term.term_wrap_plain(term.strip_markup(line), mainw)
+            var wi = 0
+            while wi < len(wrapped):
+                push(lines, wrapped[wi])
+                wi = wi + 1
+        else:
+            push(lines, line)
+        li = li + 1
+    var avail = rule_row - 5 - 1
+    if avail < 1:
+        avail = 1
     var start = 0
-    if len(lines) > 14:
-        start = len(lines) - 14
-    var li = start
+    if len(lines) > avail:
+        start = len(lines) - avail
     var row = 5
-    while li < len(lines):
-        var line = lines[li]
-        if term.term_cp_count(term.strip_markup(line)) > MAINW:
-            var cut = 0
-            var bi2 = 0
-            while bi2 < len(line) and cut < MAINW:
-                bi2 = bi2 + 1
-                cut = cut + 1
-            line = slice(line, 0, bi2)
-        frame_at(f, row, M0, line)
+    li = start
+    while li < len(lines) and row < rule_row:
+        frame_at(f, row, m0, lines[li])
         row = row + 1
         li = li + 1
 
-    frame_at(f, 21, X0, line_fill(W - 4))
-    frame_at(f, 22, X0, "[bold]Message[/]")
-    frame_at(f, 23, X0, "┌" + line_fill(W - 4) + "┐")
-    var inp = "> " + st.input + "█"
+    frame_at(f, rule_row, x0, term.term_repeat("─", W - 4))
+    frame_at(f, input_top - 1, x0, "[bold]Message[/]")
+    frame_at(f, input_top, x0, "┌" + term.term_repeat("─", W - 4) + "┐")
     var iw = W - 6
+    var inp = "> " + st.input + "█"
     var shown = inp
-    if len(shown) > iw:
+    if term.term_cp_count(shown) > iw:
         shown = slice(shown, len(shown) - iw, len(shown))
-    frame_at(f, 24, X0, "│ " + shown + term.term_repeat(" ", iw - term.term_cp_count(shown)) + " │")
-    frame_at(f, 25, X0, "└" + line_fill(W - 4) + "┘")
-    frame_at(f, H, 2, "\x1b[7m type a message · Enter send · q quit \x1b[0m")
+    frame_at(f, input_top + 1, x0, "│ " + shown + term.term_repeat(" ", iw - term.term_cp_count(shown)) + " │")
+    frame_at(f, input_top + 2, x0, "└" + term.term_repeat("─", W - 4) + "┘")
+    frame_at(f, H, x0, "\x1b[7m type a message · Enter send · q quit \x1b[0m")
     frame_flush(f)
     return
 
+var W = screen_width()
+var H = screen_height()
 var st = new_state()
 var app = app_new(W, H)
 app_enter(app)
@@ -110,9 +123,8 @@ while is_running(app):
     if st.progress < 100:
         st.progress = st.progress + 1
         if st.progress >= 100:
-            st.done[4] = true
             push(st.messages, "### Done\nAll tasks complete. [green]Build ready.[/]\n")
-    draw_frame(app, st)
+    draw_frame(app, st, W, H)
     var key = read_key(app, 90)
     if len(key) == 0:
         continue
