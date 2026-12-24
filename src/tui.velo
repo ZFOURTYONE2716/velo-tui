@@ -11,6 +11,7 @@ extern "kernel32":
     dfn ReadFile(h: Ptr, buf: Ptr, n: Int, got: Ptr, ov: Ptr) -> Int
     dfn WaitForSingleObject(h: Ptr, ms: Int) -> Int
     dfn GetConsoleScreenBufferInfo(h: Ptr, info: Ptr) -> Int
+    dfn WriteFile(h: Ptr, buf: Ptr, n: Int, got: Ptr, ov: Ptr) -> Int
     dfn ReadConsoleInputA(h: Ptr, rec: Ptr, n: Int, got: Ptr) -> Int
 
 const STD_INPUT_HANDLE = 4294967290
@@ -252,27 +253,242 @@ dfn screen_height() -> Int:
     return hh
 
 struct Frame:
-    buf: Str
+    buf: Ptr
+    len: Int
+    cap: Int
     width: Int
     height: Int
 
+dfn _raw_byte(f: Frame, b: Int) -> Unit:
+    if f.len < f.cap:
+        [unlock-memory-partial]:
+            @store_u8(@pfrombits(@pbits(f.buf) + f.len), b)
+        f.len = f.len + 1
+    return
+
+dfn _raw_str(f: Frame, s: Str) -> Unit:
+    var i = 0
+    while i < len(s):
+        _raw_byte(f, s[i])
+        i = i + 1
+    return
+
+dfn _raw_uint(f: Frame, n: Int) -> Unit:
+    if n >= 10:
+        _raw_uint(f, n / 10)
+    _raw_byte(f, 48 + (n % 10))
+    return
+
+dfn _raw_tag_tok(s: Str, a: Int, b: Int, lit: Str) -> Bool:
+    if b - a != len(lit):
+        return false
+    var i = 0
+    while i < len(lit):
+        var c = s[a + i]
+        if c >= 65 and c <= 90:
+            c = c + 32
+        if c != lit[i]:
+            return false
+        i = i + 1
+    return true
+
+dfn _raw_tag_token(f: Frame, s: Str, a: Int, b: Int) -> Bool:
+    if _raw_tag_tok(s, a, b, "bold"):
+        _raw_str(f, "\x1b[1m")
+        return true
+    if _raw_tag_tok(s, a, b, "dim"):
+        _raw_str(f, "\x1b[2m")
+        return true
+    if _raw_tag_tok(s, a, b, "italic"):
+        _raw_str(f, "\x1b[3m")
+        return true
+    if _raw_tag_tok(s, a, b, "underline"):
+        _raw_str(f, "\x1b[4m")
+        return true
+    if _raw_tag_tok(s, a, b, "red"):
+        _raw_str(f, "\x1b[31m")
+        return true
+    if _raw_tag_tok(s, a, b, "green"):
+        _raw_str(f, "\x1b[32m")
+        return true
+    if _raw_tag_tok(s, a, b, "yellow"):
+        _raw_str(f, "\x1b[33m")
+        return true
+    if _raw_tag_tok(s, a, b, "blue"):
+        _raw_str(f, "\x1b[34m")
+        return true
+    if _raw_tag_tok(s, a, b, "magenta"):
+        _raw_str(f, "\x1b[35m")
+        return true
+    if _raw_tag_tok(s, a, b, "cyan"):
+        _raw_str(f, "\x1b[36m")
+        return true
+    if _raw_tag_tok(s, a, b, "white"):
+        _raw_str(f, "\x1b[37m")
+        return true
+    if _raw_tag_tok(s, a, b, "bright_red"):
+        _raw_str(f, "\x1b[91m")
+        return true
+    if _raw_tag_tok(s, a, b, "bright_green"):
+        _raw_str(f, "\x1b[92m")
+        return true
+    if _raw_tag_tok(s, a, b, "bright_yellow"):
+        _raw_str(f, "\x1b[93m")
+        return true
+    if _raw_tag_tok(s, a, b, "bright_blue"):
+        _raw_str(f, "\x1b[94m")
+        return true
+    if _raw_tag_tok(s, a, b, "bright_magenta"):
+        _raw_str(f, "\x1b[95m")
+        return true
+    if _raw_tag_tok(s, a, b, "bright_cyan"):
+        _raw_str(f, "\x1b[96m")
+        return true
+    if _raw_tag_tok(s, a, b, "bright_white"):
+        _raw_str(f, "\x1b[97m")
+        return true
+    return false
+
+dfn _raw_markup(f: Frame, text: Str) -> Unit:
+    var i = 0
+    while i < len(text):
+        if text[i] == 91:
+            var j = i + 1
+            while j < len(text) and text[j] != 93:
+                j = j + 1
+            if j < len(text):
+                if j > i + 2 and text[i + 1] == 47:
+                    _raw_str(f, "\x1b[0m")
+                    i = j + 1
+                    continue
+                var matched = false
+                var a = i + 1
+                while a < j:
+                    while a < j and text[a] == 32:
+                        a = a + 1
+                    var b = a
+                    while b < j and text[b] != 32:
+                        b = b + 1
+                    if b > a:
+                        if _raw_tag_token(f, text, a, b):
+                            matched = true
+                    a = b
+                if matched:
+                    i = j + 1
+                    continue
+        _raw_byte(f, text[i])
+        i = i + 1
+    return
+
 dfn frame_new(width: Int, height: Int) -> Frame:
-    return Frame("", width, height)
+    var cap = 262144
+    var p = @alloc(cap)
+    return Frame(p, 0, cap, width, height)
 
 dfn frame_at(f: Frame, row: Int, col: Int, text: Str) -> Unit:
     if row < 1:
         row = 1
     if col < 1:
         col = 1
-    f.buf = f.buf + "\x1b[" + str(row) + ";" + str(col) + "H" + term.render_markup(text) + "\x1b[K"
+    _raw_str(f, "\x1b[")
+    _raw_uint(f, row)
+    _raw_byte(f, 59)
+    _raw_uint(f, col)
+    _raw_byte(f, 72)
+    _raw_markup(f, text)
+    _raw_str(f, "\x1b[K")
     return
 
 dfn frame_flush(f: Frame) -> Unit:
-    // Synchronized update markers avoid tearing in Windows Terminal; legacy
-    // consoles degrade to one single full-frame write.
-    print("\x1b[?2026h\x1b[H" + f.buf + "\x1b[0m\x1b[J\x1b[?2026l")
+    if _bits(f.buf) == 0:
+        return
+    var h = _null()
+    [unlock-memory-partial]:
+        h = GetStdHandle(0 - 11)
+    if _bits(h) == 0 or _bits(h) == 0 - 1:
+        @free(f.buf)
+        f.buf = _null()
+        f.len = 0
+        return
+    var pfx = "\x1b[?2026h\x1b[H"
+    var cell = @alloc(8)
+    _set64(cell, 0)
+    var ok = 0
+    [unlock-memory-partial]:
+        ok = WriteFile(h, @str_ptr(pfx), len(pfx), cell, _null())
+    var p2 = "\x1b[0m\x1b[J\x1b[?2026l"
+    [unlock-memory-partial]:
+        WriteFile(h, f.buf, f.len, cell, _null())
+        WriteFile(h, @str_ptr(p2), len(p2), cell, _null())
+    @free(cell)
+    @free(f.buf)
+    f.buf = _null()
+    f.len = 0
     return
 
 dfn frame_clear(f: Frame) -> Unit:
-    f.buf = ""
+    f.len = 0
+    return
+dfn _raw_at(f: Frame, row: Int, col: Int) -> Unit:
+    if row < 1:
+        row = 1
+    if col < 1:
+        col = 1
+    _raw_str(f, "\x1b[")
+    _raw_uint(f, row)
+    _raw_byte(f, 59)
+    _raw_uint(f, col)
+    _raw_byte(f, 72)
+    return
+
+dfn frame_bar(f: Frame, row: Int, col: Int, label: Str, pct: Int, width: Int) -> Unit:
+    _raw_at(f, row, col)
+    _raw_markup(f, label)
+    _raw_byte(f, 32)
+    _raw_uint(f, pct)
+    _raw_byte(f, 37)
+    _raw_str(f, " [")
+    var filled = pct * width / 100
+    var i = 0
+    while i < width:
+        if i < filled:
+            _raw_byte(f, 226)
+            _raw_byte(f, 150)
+            _raw_byte(f, 136)
+        else:
+            _raw_byte(f, 226)
+            _raw_byte(f, 150)
+            _raw_byte(f, 145)
+        i = i + 1
+    _raw_str(f, "]\x1b[K")
+    return
+
+dfn frame_spinner(f: Frame, row: Int, col: Int, label: Str, tick: Int) -> Unit:
+    _raw_at(f, row, col)
+    _raw_markup(f, label)
+    _raw_byte(f, 32)
+    var k = tick % 10
+    if k < 0:
+        k = k + 10
+    if k == 0:
+        _raw_str(f, "⠋")
+    elif k == 1:
+        _raw_str(f, "⠙")
+    elif k == 2:
+        _raw_str(f, "⠹")
+    elif k == 3:
+        _raw_str(f, "⠸")
+    elif k == 4:
+        _raw_str(f, "⠼")
+    elif k == 5:
+        _raw_str(f, "⠴")
+    elif k == 6:
+        _raw_str(f, "⠦")
+    elif k == 7:
+        _raw_str(f, "⠧")
+    elif k == 8:
+        _raw_str(f, "⠇")
+    else:
+        _raw_str(f, "⠏")
+    _raw_str(f, " working\x1b[K")
     return

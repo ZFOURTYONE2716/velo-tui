@@ -23,7 +23,7 @@ dfn new_state() -> AgentState:
     ]
     return AgentState(ts, dn, 0, "", msgs, 0)
 
-dfn draw_frame(app: App, st: AgentState, W: Int, H: Int) -> Unit:
+dfn draw_frame(app: App, st: AgentState, W: Int, H: Int, line: Str, box_top: Str, box_bot: Str, md_lines: [Str]) -> Unit:
     var f = frame_new(W, H)
     var x0 = 2
     var leftw = W / 3
@@ -38,38 +38,53 @@ dfn draw_frame(app: App, st: AgentState, W: Int, H: Int) -> Unit:
     if rule_row < 12:
         rule_row = 12
     frame_at(f, 1, x0, "[bold magenta]Velocodex AI Agent[/]  [dim]interactive harness demo[/]")
-    frame_at(f, 2, x0, term.term_repeat("─", W - 4))
+    frame_at(f, 2, x0, line)
     frame_at(f, 4, x0, "[bold cyan]Tasks[/]")
     var ti = 0
     while ti < len(st.tasks):
-        var mark = "[ ]"
         if st.progress >= 100 or ti * 20 <= st.progress and st.progress > 0:
-            mark = "[bold green][x][/]"
-        frame_at(f, 5 + ti, x0, mark + " " + st.tasks[ti])
+            frame_at(f, 5 + ti, x0, "[bold green][x][/]")
+        else:
+            frame_at(f, 5 + ti, x0, "[ ]")
+        frame_at(f, 5 + ti, x0 + 4, st.tasks[ti])
         ti = ti + 1
     var prow = 5 + len(st.tasks) + 1
     var barw = leftw - 10
     if barw < 8:
         barw = 8
-    var filled = int(float(st.progress) / 100.0 * float(barw))
-    var bar = ""
-    var bi = 0
-    while bi < barw:
-        if bi < filled:
-            bar = bar + "█"
-        else:
-            bar = bar + "░"
-        bi = bi + 1
-    frame_at(f, prow, x0, "[bold]Progress[/] " + str(st.progress) + "%")
-    frame_at(f, prow + 1, x0, "[" + bar + "]")
-    var spin = term.spinner_frame(st.tick)
-    frame_at(f, prow + 3, x0, "[dim]Status[/]  " + spin + " working")
-
+    frame_bar(f, prow, x0, "[bold]Progress[/]", st.progress, barw)
+    frame_spinner(f, prow + 3, x0, "[dim]Status[/]", st.tick)
     frame_at(f, 4, m0, "[bold cyan]Chat[/]")
+    var avail = rule_row - 5 - 1
+    if avail < 1:
+        avail = 1
+    var start = 0
+    if len(md_lines) > avail:
+        start = len(md_lines) - avail
+    var row = 5
+    var li = start
+    while li < len(md_lines) and row < rule_row:
+        frame_at(f, row, m0, md_lines[li])
+        row = row + 1
+        li = li + 1
+    frame_at(f, rule_row, x0, line)
+    frame_at(f, input_top - 1, x0, "[bold]Message[/]")
+    frame_at(f, input_top, x0, box_top)
+    var in_row = input_top + 1
+    frame_at(f, in_row, x0, "│ ")
+    frame_at(f, in_row, x0 + 2, st.input)
+    frame_at(f, in_row, x0 + 2 + len(st.input), "█")
+    frame_at(f, in_row, x0 + W - 3, "│")
+    frame_at(f, input_top + 2, x0, box_bot)
+    frame_at(f, H, x0, "\x1b[7m type a message · Enter send · q quit \x1b[0m")
+    frame_flush(f)
+    return
+
+dfn build_md_lines(msgs: [Str], mainw: Int) -> [Str]:
     var all = ""
     var mi = 0
-    while mi < len(st.messages):
-        all = all + st.messages[mi] + "\n"
+    while mi < len(msgs):
+        all = all + msgs[mi] + "\n"
         mi = mi + 1
     var md = term.render_markdown(all)
     var raw_lines = term.term_split_lines(md)
@@ -86,36 +101,17 @@ dfn draw_frame(app: App, st: AgentState, W: Int, H: Int) -> Unit:
         else:
             push(lines, line)
         li = li + 1
-    var avail = rule_row - 5 - 1
-    if avail < 1:
-        avail = 1
-    var start = 0
-    if len(lines) > avail:
-        start = len(lines) - avail
-    var row = 5
-    li = start
-    while li < len(lines) and row < rule_row:
-        frame_at(f, row, m0, lines[li])
-        row = row + 1
-        li = li + 1
-
-    frame_at(f, rule_row, x0, term.term_repeat("─", W - 4))
-    frame_at(f, input_top - 1, x0, "[bold]Message[/]")
-    frame_at(f, input_top, x0, "┌" + term.term_repeat("─", W - 4) + "┐")
-    var iw = W - 6
-    var inp = "> " + st.input + "█"
-    var shown = inp
-    if term.term_cp_count(shown) > iw:
-        shown = slice(shown, len(shown) - iw, len(shown))
-    frame_at(f, input_top + 1, x0, "│ " + shown + term.term_repeat(" ", iw - term.term_cp_count(shown)) + " │")
-    frame_at(f, input_top + 2, x0, "└" + term.term_repeat("─", W - 4) + "┘")
-    frame_at(f, H, x0, "\x1b[7m type a message · Enter send · q quit \x1b[0m")
-    frame_flush(f)
-    return
+    return lines
 
 var W = screen_width()
 var H = screen_height()
+var x0 = 2
+var line = term.term_repeat("─", W - 4)
+var box_top = "┌" + term.term_repeat("─", W - 4) + "┐"
+var box_bot = "└" + term.term_repeat("─", W - 4) + "┘"
 var st = new_state()
+var md_lines = build_md_lines(st.messages, W - W / 3 - 4)
+var md_dirty = false
 var app = app_new(W, H)
 app_enter(app)
 var start_ms = time.now_ms()
@@ -126,6 +122,10 @@ while is_running(app):
     if nw != W or nh != H:
         W = nw
         H = nh
+        line = term.term_repeat("─", W - 4)
+        box_top = "┌" + term.term_repeat("─", W - 4) + "┐"
+        box_bot = "└" + term.term_repeat("─", W - 4) + "┘"
+        md_dirty = true
         clear_screen()
     let elapsed = time.now_ms() - start_ms
     st.tick = elapsed / 70
@@ -136,7 +136,14 @@ while is_running(app):
     if st.progress >= 100 and not completed:
         completed = true
         push(st.messages, "### Done\nAll tasks complete. [green]Build ready.[/]\n")
-    draw_frame(app, st, W, H)
+        md_dirty = true
+    if md_dirty:
+        var mw = W - W / 3 - 4
+        if mw < 20:
+            mw = 20
+        md_lines = build_md_lines(st.messages, mw)
+        md_dirty = false
+    draw_frame(app, st, W, H, line, box_top, box_bot, md_lines)
     var key = read_key(app, 90)
     if len(key) == 0:
         continue
@@ -154,15 +161,12 @@ while is_running(app):
                 st.progress = 0
                 completed = false
                 start_ms = time.now_ms()
-                st.done = make_array(0, false)
-                var qi = 0
-                while qi < len(st.tasks):
-                    push(st.done, false)
-                    qi = qi + 1
             push(st.messages, reply)
             st.input = ""
+            md_dirty = true
     elif key == "space":
-        st.input = st.input + " "
+        if len(st.input) < 100:
+            st.input = st.input + " "
     elif len(key) == 1 and len(st.input) < 100:
         st.input = st.input + key
 app_leave(app)
