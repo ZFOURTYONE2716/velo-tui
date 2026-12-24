@@ -49,7 +49,7 @@ dfn draw_frame(app: App, st: AgentState, W: Int, H: Int, line: Str, box_top: Str
         frame_at(f, 5 + ti, x0 + 4, st.tasks[ti])
         ti = ti + 1
     var prow = 5 + len(st.tasks) + 1
-    var barw = leftw - 10
+    var barw = leftw - 18
     if barw < 8:
         barw = 8
     frame_bar(f, prow, x0, "[bold]Progress[/]", st.progress, barw)
