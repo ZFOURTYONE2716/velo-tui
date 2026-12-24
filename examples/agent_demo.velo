@@ -1,0 +1,141 @@
+import "../src/tui.velo"
+import "pkg:terminal" as term
+
+const W = 96
+const H = 30
+const X0 = 2
+const M0 = 37
+const MAINW = 57
+
+struct AgentState:
+    tasks: [Str]
+    done: [Bool]
+    progress: Int
+    input: Str
+    messages: [Str]
+    tick: Int
+    running: Bool
+
+dfn new_state() -> AgentState:
+    var ts: [Str] = ["Inspect repository", "Plan the change", "Implement fix", "Run tests", "Build release"]
+    var dn: [Bool] = make_array(0, false)
+    var i = 0
+    while i < len(ts):
+        push(dn, false)
+        i = i + 1
+    var msgs: [Str] = [
+        "## Agent online\n\nType a request below and press **Enter**.\n",
+        "### Plan\n- inspect `selfhost`\n- apply patch\n- verify tests\n"
+    ]
+    return AgentState(ts, dn, 0, "", msgs, 0, true)
+
+dfn line_fill(c: Int) -> Str:
+    return term.term_repeat("─", c)
+
+dfn draw_frame(app: App, st: AgentState) -> Unit:
+    clear_screen()
+    draw_at(1, 2, "[bold magenta]Velocodex AI Agent[/]  [dim]interactive harness demo[/]")
+    draw_at(2, 2, line_fill(W - 4))
+    draw_at(4, X0, "[bold cyan]Tasks[/]")
+    var ti = 0
+    while ti < len(st.tasks):
+        var mark = "[ ]"
+        if st.done[ti]:
+            mark = "[bold green][x][/]"
+        var rr = 5 + ti
+        if ti * 5 <= st.progress and st.progress > 0:
+            mark = "[bold green][x][/]"
+        draw_at(rr, X0, mark + " " + st.tasks[ti])
+        ti = ti + 1
+    var barw = 26
+    var filled = int(float(st.progress) / 100.0 * float(barw))
+    var bar = ""
+    var bi = 0
+    while bi < barw:
+        if bi < filled:
+            bar = bar + "█"
+        else:
+            bar = bar + "░"
+        bi = bi + 1
+    draw_at(12, X0, "[bold]Progress[/] " + str(st.progress) + "%")
+    draw_at(13, X0, "[" + bar + "]")
+    draw_at(15, X0, "[dim]Status[/]")
+    draw_at(16, X0, term.status_line("working", st.tick))
+
+    draw_at(4, M0, "[bold cyan]Chat[/]")
+    var all = ""
+    var mi = 0
+    while mi < len(st.messages):
+        all = all + st.messages[mi] + "\n"
+        mi = mi + 1
+    var md = term.render_markdown(all)
+    var lines = term.term_split_lines(md)
+    var start = 0
+    if len(lines) > 14:
+        start = len(lines) - 14
+    var li = start
+    var row = 5
+    while li < len(lines):
+        var line = lines[li]
+        if term.term_cp_count(term.strip_markup(line)) > MAINW:
+            var cut = 0
+            var bi2 = 0
+            while bi2 < len(line) and cut < MAINW:
+                bi2 = bi2 + 1
+                cut = cut + 1
+            line = slice(line, 0, bi2)
+        draw_at(row, M0, line)
+        row = row + 1
+        li = li + 1
+
+    draw_at(21, X0, line_fill(W - 4))
+    draw_at(22, X0, "[bold]Message[/]")
+    draw_at(23, X0, "┌" + line_fill(W - 4) + "┐")
+    var inp = "> " + st.input + "█"
+    var iw = W - 6
+    var shown = inp
+    if len(shown) > iw:
+        shown = slice(shown, len(shown) - iw, len(shown))
+    draw_at(24, X0, "│ " + shown + term.term_repeat(" ", iw - term.term_cp_count(shown)) + " │")
+    draw_at(25, X0, "└" + line_fill(W - 4) + "┘")
+    draw_status(app, " type a message · Enter send · ↑/↓ scroll · q quit ")
+    return
+
+var st = new_state()
+var app = app_new(W, H)
+app_enter(app)
+while is_running(app):
+    st.tick = st.tick + 1
+    if st.progress < 100:
+        st.progress = st.progress + 1
+        if st.progress >= 100:
+            st.done[4] = true
+            push(st.messages, "### Done\nAll tasks complete. [green]Build ready.[/]\n")
+    draw_frame(app, st)
+    var key = read_key(app, 90)
+    if len(key) == 0:
+        continue
+    if key == "q" or key == "ctrl-c":
+        app_quit(app)
+    elif key == "backspace":
+        if len(st.input) > 0:
+            st.input = slice(st.input, 0, len(st.input) - 1)
+    elif key == "enter":
+        if len(st.input) > 0:
+            push(st.messages, "**You:** " + st.input + "\n")
+            var reply = "### Agent\nI received: `" + st.input + "`\nWorking through the task list...\n"
+            if st.progress >= 100:
+                reply = "### Agent\n`" + st.input + "` is already handled. Ask for another change.\n"
+                st.progress = 0
+                st.done = make_array(0, false)
+                var qi = 0
+                while qi < len(st.tasks):
+                    push(st.done, false)
+                    qi = qi + 1
+            push(st.messages, reply)
+            st.input = ""
+    elif key == "space":
+        st.input = st.input + " "
+    elif len(key) == 1 and len(st.input) < 100:
+        st.input = st.input + key
+app_leave(app)
