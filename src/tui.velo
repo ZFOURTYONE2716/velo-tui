@@ -421,12 +421,16 @@ dfn frame_flush(f: Frame) -> Unit:
         WriteFile(h, f.buf, f.len, cell, _null())
         WriteFile(h, @str_ptr(p2), len(p2), cell, _null())
     @free(cell)
-    @free(f.buf)
-    f.buf = _null()
-    f.len = 0
     return
 
 dfn frame_clear(f: Frame) -> Unit:
+    f.len = 0
+    return
+
+dfn frame_free(f: Frame) -> Unit:
+    if _bits(f.buf) != 0:
+        @free(f.buf)
+        f.buf = _null()
     f.len = 0
     return
 dfn _raw_at(f: Frame, row: Int, col: Int) -> Unit:

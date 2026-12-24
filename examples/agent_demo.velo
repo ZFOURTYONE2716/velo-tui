@@ -23,8 +23,8 @@ dfn new_state() -> AgentState:
     ]
     return AgentState(ts, dn, 0, "", msgs, 0)
 
-dfn draw_frame(app: App, st: AgentState, W: Int, H: Int, line: Str, box_top: Str, box_bot: Str, md_lines: [Str]) -> Unit:
-    var f = frame_new(W, H)
+dfn draw_frame(app: App, st: AgentState, W: Int, H: Int, line: Str, box_top: Str, box_bot: Str, md_lines: [Str], f: Frame) -> Unit:
+    frame_clear(f)
     var x0 = 2
     var leftw = W / 3
     if leftw < 26:
@@ -113,6 +113,7 @@ var st = new_state()
 var md_lines = build_md_lines(st.messages, W - W / 3 - 4)
 var md_dirty = false
 var app = app_new(W, H)
+var frame = frame_new(W, H)
 app_enter(app)
 var start_ms = time.now_ms()
 var completed = false
@@ -143,7 +144,7 @@ while is_running(app):
             mw = 20
         md_lines = build_md_lines(st.messages, mw)
         md_dirty = false
-    draw_frame(app, st, W, H, line, box_top, box_bot, md_lines)
+    draw_frame(app, st, W, H, line, box_top, box_bot, md_lines, frame)
     var key = read_key(app, 90)
     if len(key) == 0:
         continue
@@ -169,4 +170,5 @@ while is_running(app):
             st.input = st.input + " "
     elif len(key) == 1 and len(st.input) < 100:
         st.input = st.input + key
+frame_free(frame)
 app_leave(app)
