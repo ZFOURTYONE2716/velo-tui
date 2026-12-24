@@ -61,9 +61,8 @@ dfn draw_frame(app: App, st: AgentState, W: Int, H: Int) -> Unit:
         bi = bi + 1
     frame_at(f, prow, x0, "[bold]Progress[/] " + str(st.progress) + "%")
     frame_at(f, prow + 1, x0, "[" + bar + "]")
-    var spins: [Str] = ["|", "/", "-", "\\"]
-    var spin = spins[st.tick % 4]
-    frame_at(f, prow + 3, x0, "[dim]Status[/]  [" + spin + "] working")
+    var spin = term.spinner_frame(st.tick)
+    frame_at(f, prow + 3, x0, "[dim]Status[/]  " + spin + " working")
 
     frame_at(f, 4, m0, "[bold cyan]Chat[/]")
     var all = ""
