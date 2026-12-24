@@ -1,4 +1,4 @@
-import "../src/tui.velo"
+import "pkg:tui"
 import "pkg:terminal" as term
 import "std:time" as time
 

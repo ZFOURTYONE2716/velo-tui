@@ -1,4 +1,4 @@
-import "../src/tui.velo" as tui
+import "pkg:tui"
 import "pkg:terminal" as term
 
 let W = 92

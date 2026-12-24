@@ -1,0 +1,8 @@
+[package]
+name = "tui-demo"
+version = "0.1.0"
+entry = "agent_demo.velo"
+
+[dependencies]
+tui = "github:ZFOURTYONE2716/velo-tui"
+terminal = "github:ZFOURTYONE2716/velo-terminal"
