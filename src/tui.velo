@@ -1,0 +1,196 @@
+// Velocodex TUI package (pkg:tui): small full-screen terminal toolkit.
+// Built on top of pkg:terminal for markup, panels, tables, and color.
+// Import: import "pkg:tui" as tui
+
+import "pkg:terminal" as term
+
+extern "kernel32":
+    dfn GetStdHandle(n: Int) -> Ptr
+    dfn GetConsoleMode(h: Ptr, mode: Ptr) -> Int
+    dfn SetConsoleMode(h: Ptr, mode: Int) -> Int
+    dfn ReadFile(h: Ptr, buf: Ptr, n: Int, got: Ptr, ov: Ptr) -> Int
+    dfn WaitForSingleObject(h: Ptr, ms: Int) -> Int
+
+const STD_INPUT_HANDLE = 4294967290
+
+struct App:
+    width: Int
+    height: Int
+    running: Bool
+    in_handle: Ptr
+    saved_mode: Int
+    raw: Bool
+
+dfn _null() -> Ptr:
+    [unlock-memory-partial]:
+        return @pfrombits(0)
+
+dfn _bits(p: Ptr) -> Int:
+    var r = 0
+    [unlock-memory-partial]:
+        r = @pbits(p)
+    return r
+
+dfn _get64(cell: Ptr) -> Int:
+    var v = 0
+    [unlock-memory-partial]:
+        v = @load_u64(cell)
+    return v
+
+dfn _set64(cell: Ptr, v: Int) -> Unit:
+    [unlock-memory-partial]:
+        @store_u64(cell, v)
+    return
+
+dfn app_new(width: Int, height: Int) -> App:
+    var w = width
+    var h = height
+    if w < 20:
+        w = 20
+    if h < 5:
+        h = 5
+    var hp = _null()
+    [unlock-memory-partial]:
+        hp = GetStdHandle(0 - 10)
+    return App(w, h, false, hp, 0, false)
+
+dfn _raw_on(app: App) -> Unit:
+    if _bits(app.in_handle) == 0 or _bits(app.in_handle) == 0 - 1:
+        return
+    var cell = @alloc(8)
+    _set64(cell, 0)
+    var ok = 0
+    [unlock-memory-partial]:
+        ok = GetConsoleMode(app.in_handle, cell)
+    var mode = _get64(cell)
+    @free(cell)
+    if ok == 0:
+        return
+    app.saved_mode = mode
+    var raw = (mode - (mode & 7)) | 512
+    var r = 0
+    [unlock-memory-partial]:
+        r = SetConsoleMode(app.in_handle, raw)
+    if r != 0:
+        app.raw = true
+    return
+
+dfn _raw_off(app: App) -> Unit:
+    if not app.raw:
+        return
+    [unlock-memory-partial]:
+        SetConsoleMode(app.in_handle, app.saved_mode)
+    app.raw = false
+    return
+
+dfn app_enter(app: App) -> Unit:
+    term.enable_utf8()
+    print("\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H")
+    app.running = true
+    _raw_on(app)
+    return
+
+dfn app_leave(app: App) -> Unit:
+    _raw_off(app)
+    print("\x1b[0m\x1b[?25h\x1b[?1049l")
+    app.running = false
+    return
+
+dfn app_quit(app: App) -> Unit:
+    app.running = false
+    return
+
+dfn is_running(app: App) -> Bool:
+    return app.running
+
+dfn clear_screen() -> Unit:
+    print("\x1b[2J\x1b[H")
+    return
+
+dfn draw_at(row: Int, col: Int, text: Str) -> Unit:
+    if row < 1:
+        row = 1
+    if col < 1:
+        col = 1
+    var plain = term.strip_markup(text)
+    if len(plain) > 0 and (plain[len(plain) - 1] == 10):
+        plain = slice(plain, 0, len(plain) - 1)
+    print("\x1b[" + str(row) + ";" + str(col) + "H" + term.render_markup(text))
+    return
+
+dfn draw_block(row: Int, col: Int, block: Str) -> Unit:
+    var lines = term.term_split_lines(block)
+    var i = 0
+    while i < len(lines):
+        draw_at(row + i, col, lines[i])
+        i = i + 1
+    return
+
+dfn draw_rule(app: App, row: Int, title: Str) -> Unit:
+    draw_at(row, 1, term.render_markup("[bold cyan]" + title + "[/]"))
+    return
+
+dfn draw_status(app: App, text: Str) -> Unit:
+    draw_at(app.height, 1, "\x1b[7m" + term.strip_markup(text) + "\x1b[0m")
+    return
+
+dfn _read_byte(h: Ptr) -> Int:
+    var buf = @alloc(1)
+    var cell = @alloc(8)
+    _set64(cell, 0)
+    var ok = 0
+    [unlock-memory-partial]:
+        ok = ReadFile(h, buf, 1, cell, _null())
+    var got = _get64(cell)
+    @free(cell)
+    var b = 0 - 1
+    if ok != 0 and got > 0:
+        [unlock-memory-partial]:
+            b = @load_u8(buf)
+    @free(buf)
+    return b
+
+dfn read_key(app: App, timeout_ms: Int) -> Str:
+    if _bits(app.in_handle) == 0 or _bits(app.in_handle) == 0 - 1:
+        return ""
+    var wait = timeout_ms
+    if wait < 0:
+        wait = 4294967295
+    var w = 0 - 1
+    [unlock-memory-partial]:
+        w = WaitForSingleObject(app.in_handle, wait)
+    if w != 0:
+        return ""
+    var b = _read_byte(app.in_handle)
+    if b < 0:
+        return ""
+    if b == 27:
+        var w2 = 0 - 1
+        [unlock-memory-partial]:
+            w2 = WaitForSingleObject(app.in_handle, 10)
+        if w2 == 0:
+            var b2 = _read_byte(app.in_handle)
+            if b2 == 91 or b2 == 79:
+                var b3 = _read_byte(app.in_handle)
+                if b3 == 65:
+                    return "up"
+                if b3 == 66:
+                    return "down"
+                if b3 == 67:
+                    return "right"
+                if b3 == 68:
+                    return "left"
+        return "esc"
+    if b == 13:
+        return "enter"
+    if b == 9:
+        return "tab"
+    if b == 8 or b == 127:
+        return "backspace"
+    if b == 3:
+        return "ctrl-c"
+    if b == 32:
+        return "space"
+    if b >= 32 and b <= 126:
+        return str_from_bytes([b])
+    return ""

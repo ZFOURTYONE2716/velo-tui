@@ -1,0 +1,9 @@
+[package]
+name = "tui"
+version = "0.1.0"
+description = "Full-screen terminal UI toolkit built on pkg:terminal."
+type = "lib"
+src = "src"
+
+[dependencies]
+terminal = "github:ZFOURTYONE2716/velo-terminal"

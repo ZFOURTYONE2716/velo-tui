@@ -1,0 +1,9 @@
+import "../src/tui.velo" as tui
+
+let app = tui.app_new(80, 24)
+let running = tui.is_running(app)
+tui.clear_screen()
+tui.draw_at(1, 1, "[bold magenta]TUI smoke[/]")
+tui.draw_status(app, "ready")
+let key = tui.read_key(app, 0)
+println("tui smoke: PASS key=[" + key + "]")
