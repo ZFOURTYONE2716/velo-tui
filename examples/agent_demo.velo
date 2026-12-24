@@ -33,10 +33,10 @@ dfn line_fill(c: Int) -> Str:
     return term.term_repeat("─", c)
 
 dfn draw_frame(app: App, st: AgentState) -> Unit:
-    clear_screen()
-    draw_at(1, 2, "[bold magenta]Velocodex AI Agent[/]  [dim]interactive harness demo[/]")
-    draw_at(2, 2, line_fill(W - 4))
-    draw_at(4, X0, "[bold cyan]Tasks[/]")
+    var f = frame_new(W, H)
+    frame_at(f, 1, 2, "[bold magenta]Velocodex AI Agent[/]  [dim]interactive harness demo[/]")
+    frame_at(f, 2, 2, line_fill(W - 4))
+    frame_at(f, 4, X0, "[bold cyan]Tasks[/]")
     var ti = 0
     while ti < len(st.tasks):
         var mark = "[ ]"
@@ -45,7 +45,7 @@ dfn draw_frame(app: App, st: AgentState) -> Unit:
         var rr = 5 + ti
         if ti * 5 <= st.progress and st.progress > 0:
             mark = "[bold green][x][/]"
-        draw_at(rr, X0, mark + " " + st.tasks[ti])
+        frame_at(f, rr, X0, mark + " " + st.tasks[ti])
         ti = ti + 1
     var barw = 26
     var filled = int(float(st.progress) / 100.0 * float(barw))
@@ -57,12 +57,12 @@ dfn draw_frame(app: App, st: AgentState) -> Unit:
         else:
             bar = bar + "░"
         bi = bi + 1
-    draw_at(12, X0, "[bold]Progress[/] " + str(st.progress) + "%")
-    draw_at(13, X0, "[" + bar + "]")
-    draw_at(15, X0, "[dim]Status[/]")
-    draw_at(16, X0, term.status_line("working", st.tick))
+    frame_at(f, 12, X0, "[bold]Progress[/] " + str(st.progress) + "%")
+    frame_at(f, 13, X0, "[" + bar + "]")
+    frame_at(f, 15, X0, "[dim]Status[/]")
+    frame_at(f, 16, X0, term.status_line("working", st.tick))
 
-    draw_at(4, M0, "[bold cyan]Chat[/]")
+    frame_at(f, 4, M0, "[bold cyan]Chat[/]")
     var all = ""
     var mi = 0
     while mi < len(st.messages):
@@ -84,21 +84,22 @@ dfn draw_frame(app: App, st: AgentState) -> Unit:
                 bi2 = bi2 + 1
                 cut = cut + 1
             line = slice(line, 0, bi2)
-        draw_at(row, M0, line)
+        frame_at(f, row, M0, line)
         row = row + 1
         li = li + 1
 
-    draw_at(21, X0, line_fill(W - 4))
-    draw_at(22, X0, "[bold]Message[/]")
-    draw_at(23, X0, "┌" + line_fill(W - 4) + "┐")
+    frame_at(f, 21, X0, line_fill(W - 4))
+    frame_at(f, 22, X0, "[bold]Message[/]")
+    frame_at(f, 23, X0, "┌" + line_fill(W - 4) + "┐")
     var inp = "> " + st.input + "█"
     var iw = W - 6
     var shown = inp
     if len(shown) > iw:
         shown = slice(shown, len(shown) - iw, len(shown))
-    draw_at(24, X0, "│ " + shown + term.term_repeat(" ", iw - term.term_cp_count(shown)) + " │")
-    draw_at(25, X0, "└" + line_fill(W - 4) + "┘")
-    draw_status(app, " type a message · Enter send · ↑/↓ scroll · q quit ")
+    frame_at(f, 24, X0, "│ " + shown + term.term_repeat(" ", iw - term.term_cp_count(shown)) + " │")
+    frame_at(f, 25, X0, "└" + line_fill(W - 4) + "┘")
+    frame_at(f, H, 2, "\x1b[7m type a message · Enter send · q quit \x1b[0m")
+    frame_flush(f)
     return
 
 var st = new_state()

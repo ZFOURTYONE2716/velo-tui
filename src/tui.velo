@@ -194,3 +194,28 @@ dfn read_key(app: App, timeout_ms: Int) -> Str:
     if b >= 32 and b <= 126:
         return str_from_bytes([b])
     return ""
+struct Frame:
+    buf: Str
+    width: Int
+    height: Int
+
+dfn frame_new(width: Int, height: Int) -> Frame:
+    return Frame("", width, height)
+
+dfn frame_at(f: Frame, row: Int, col: Int, text: Str) -> Unit:
+    if row < 1:
+        row = 1
+    if col < 1:
+        col = 1
+    f.buf = f.buf + "\x1b[" + str(row) + ";" + str(col) + "H" + term.render_markup(text)
+    return
+
+dfn frame_flush(f: Frame) -> Unit:
+    // Synchronized update markers avoid tearing in Windows Terminal; legacy
+    // consoles degrade to one single full-frame write.
+    print("\x1b[?2026h\x1b[H" + f.buf + "\x1b[0m\x1b[J\x1b[?2026l")
+    return
+
+dfn frame_clear(f: Frame) -> Unit:
+    f.buf = ""
+    return
