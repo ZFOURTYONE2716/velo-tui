@@ -69,7 +69,7 @@ dfn _raw_on(app: App) -> Unit:
     if ok == 0:
         return
     app.saved_mode = mode
-    var raw = (mode - (mode & 7)) | 512
+    var raw = mode - (mode & 7)
     var r = 0
     [unlock-memory-partial]:
         r = SetConsoleMode(app.in_handle, raw)
