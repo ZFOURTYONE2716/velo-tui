@@ -1,5 +1,6 @@
 import "../src/tui.velo"
 import "pkg:terminal" as term
+import "std:time" as time
 
 struct AgentState:
     tasks: [Str]
@@ -117,6 +118,8 @@ var H = screen_height()
 var st = new_state()
 var app = app_new(W, H)
 app_enter(app)
+var start_ms = time.now_ms()
+var completed = false
 while is_running(app):
     var nw = screen_width()
     var nh = screen_height()
@@ -124,11 +127,15 @@ while is_running(app):
         W = nw
         H = nh
         clear_screen()
-    st.tick = st.tick + 1
-    if st.progress < 100:
-        st.progress = st.progress + 1
-        if st.progress >= 100:
-            push(st.messages, "### Done\nAll tasks complete. [green]Build ready.[/]\n")
+    let elapsed = time.now_ms() - start_ms
+    st.tick = elapsed / 70
+    var np = elapsed / 80
+    if np > 100:
+        np = 100
+    st.progress = np
+    if st.progress >= 100 and not completed:
+        completed = true
+        push(st.messages, "### Done\nAll tasks complete. [green]Build ready.[/]\n")
     draw_frame(app, st, W, H)
     var key = read_key(app, 90)
     if len(key) == 0:
@@ -145,6 +152,8 @@ while is_running(app):
             if st.progress >= 100:
                 reply = "### Agent\n`" + st.input + "` is already handled. Ask for another change.\n"
                 st.progress = 0
+                completed = false
+                start_ms = time.now_ms()
                 st.done = make_array(0, false)
                 var qi = 0
                 while qi < len(st.tasks):
