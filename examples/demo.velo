@@ -1,0 +1,66 @@
+import "../src/tui.velo" as tui
+import "pkg:terminal" as term
+
+let W = 92
+let H = 28
+
+var app = tui.app_new(W, H)
+tui.app_enter(app)
+
+var selected = 0
+var keys = 0
+var items = ["Start dev server", "Run tests", "Open agent console", "Build release", "Settings"]
+
+tui.clear_screen()
+tui.draw_at(1, 1, "[bold magenta]Velocodex TUI[/]  [dim]— demo dashboard[/]")
+tui.draw_at(2, 1, "──────────────────────────────────────────────────────────────────────────────────────────")
+tui.draw_at(4, 1, "[bold cyan]Menu[/]")
+var i = 0
+while i < len(items):
+    if i == selected:
+        tui.draw_at(6 + i, 2, "[bold yellow]▶ " + items[i] + "[/]")
+    else:
+        tui.draw_at(6 + i, 2, "  " + items[i])
+    i = i + 1
+let p = term.panel("Agent Harness", "Streaming logs, tool events, and status updates can live in this pane. Use ↑/↓ to move, Enter to select, q to quit.", 54)
+tui.draw_block(4, 34, p)
+tui.draw_at(14, 35, "[green]events:[/] " + str(keys))
+tui.draw_status(app, " ↑/↓ move   Enter select   q quit ")
+
+while tui.is_running(app):
+    var key = tui.read_key(app, 100)
+    if len(key) == 0:
+        continue
+    keys = keys + 1
+    if key == "q" or key == "ctrl-c":
+        tui.app_quit(app)
+    elif key == "up":
+        selected = selected - 1
+        if selected < 0:
+            selected = len(items) - 1
+    elif key == "down":
+        selected = selected + 1
+        if selected >= len(items):
+            selected = 0
+    elif key == "enter":
+        tui.draw_at(15, 35, "[yellow]selected:[/] " + items[selected])
+        keys = keys + 1
+    else:
+        selected = selected
+    tui.clear_screen()
+    tui.draw_at(1, 1, "[bold magenta]Velocodex TUI[/]  [dim]— demo dashboard[/]")
+    tui.draw_at(2, 1, "──────────────────────────────────────────────────────────────────────────────────────────")
+    tui.draw_at(4, 1, "[bold cyan]Menu[/]")
+    i = 0
+    while i < len(items):
+        if i == selected:
+            tui.draw_at(6 + i, 2, "[bold yellow]▶ " + items[i] + "[/]")
+        else:
+            tui.draw_at(6 + i, 2, "  " + items[i])
+        i = i + 1
+    tui.draw_block(4, 34, p)
+    tui.draw_at(14, 35, "[green]keys:[/] " + str(keys))
+    tui.draw_at(15, 35, "[yellow]selected:[/] " + items[selected])
+    tui.draw_status(app, " ↑/↓ move   Enter select   q quit ")
+
+tui.app_leave(app)
