@@ -13,8 +13,8 @@ or:
 
 ```toml
 [dependencies]
-tui = "github:ZFOURTYONE2716/velo-tui"
-terminal = "github:ZFOURTYONE2716/velo-terminal"
+tui = "github:velocodex-dev/velo-tui"
+terminal = "github:velocodex-dev/velo-terminal"
 ```
 
 ## Usage
